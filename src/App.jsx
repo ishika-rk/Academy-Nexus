@@ -7016,12 +7016,12 @@ function academyOutcomeStatus(iv, band) {
   return "Completed";
 }
 
-// Software Engineering Fundamentals' Status, rule given 2026-12-04: Strong/Medium/Low Hire ->
-// Cleared, Reject -> Not Cleared. SWE-only — Frontend Development/DSA/Backend keep
-// academyOutcomeStatus (Low Hire -> Not Cleared). Every other case shows the Interview App's own
+// Software Engineering Fundamentals' and Backend Development's Status, rule given 2026-12-04
+// (SWE first, Backend same day): Strong/Medium/Low Hire -> Cleared, Reject -> Not Cleared.
+// Frontend Development/DSA keep academyOutcomeStatus (Low Hire -> Not Cleared). Every other case shows the Interview App's own
 // status as-is (no show, partially completed, etc.) — no separate "Completed" fallback (dropped
 // 2026-12-04, asked).
-function sweOutcomeStatus(iv, band) {
+function lowHireClearedStatus(iv, band) {
   if (iv.status === "completed") {
     if (band === "Strong Hire" || band === "Medium Hire" || band === "Low Hire") return "Cleared";
     if (band === "Reject") return "Not Cleared";
@@ -7621,7 +7621,7 @@ const ACADEMY_ROW_BUILDERS = {
   // see fillSweRubricColumns for what's different about this bucket's domain shape. Verdict Band
   // uses its own SWE-specific cutoffs (sweVerdictBand), given 2026-09-15 — NOT the same cutoffs
   // as Frontend Development/DSA's verdictBand, don't assume the two stay in sync. Status uses
-  // its own sweOutcomeStatus (Strong/Medium/Low Hire -> Cleared, Reject -> Not Cleared, changed
+  // its own lowHireClearedStatus (Strong/Medium/Low Hire -> Cleared, Reject -> Not Cleared, changed
   // 2026-12-04 from the shared academyOutcomeStatus). Levels (sweLevel) uses its
   // own criteria given 2026-09-17 — NOT the same rule as Frontend Development's frontendDevLevel
   // or DSA's dsaLevel.
@@ -7642,7 +7642,7 @@ const ACADEMY_ROW_BUILDERS = {
       interviewIntegrityScore: integrityScore(iv),
       _integrityDetails: iv.domains?.integrity || null,
       verdict: common._statusDataMismatch ? "" : band,
-      status: sweOutcomeStatus(iv, band),
+      status: lowHireClearedStatus(iv, band),
     }, iv);
     if (common._statusDataMismatch) row.levels = "";
     return row;
@@ -7667,7 +7667,7 @@ const ACADEMY_ROW_BUILDERS = {
       interviewIntegrityScore: integrityScore(iv),
       _integrityDetails: iv.domains?.integrity || null,
       verdict: common._statusDataMismatch ? "" : band,
-      status: academyOutcomeStatus(iv, band),
+      status: lowHireClearedStatus(iv, band),
     }, iv);
     if (common._statusDataMismatch) row.levels = "";
     return row;
@@ -7762,7 +7762,7 @@ const INTERVIEW_CRITERIA = {
     finalScore: "Interview App's final rating (out of 5) × 20 → out of 100.",
     verdict: VERDICT_CUTOFFS.BACKEND,
     blankOnMismatch: true,
-    clearance: HIRE_BAND_CLEARANCE(VERDICT_CUTOFFS.BACKEND),
+    clearance: `Completed interview: Strong Hire, Medium Hire or Low Hire → Cleared; Reject → Not Cleared. Any other status (no show, partially completed, etc.) is shown as the Interview App has it.`,
     levels: [
       ["L4", "Backend Foundations, CRUD Endpoint Task, Database & Auth, Debug/Fix Task, Backend Advanced and Production Backend all ≥ 2.5"],
       ["L3", "Backend Foundations, CRUD Endpoint Task, Database & Auth, Debug/Fix Task and Backend Advanced all ≥ 2.5"],
