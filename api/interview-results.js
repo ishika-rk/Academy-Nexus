@@ -1,12 +1,13 @@
+/* global process */
 import { adminDb } from "./_lib/firebaseAdmin.js";
-import { requireApiKey } from "./_lib/auth.js";
+import { createHash, timingSafeEqual } from "node:crypto";
 
-// Called BY the Replit student portal team to read Academy interview results. Read-only — never
-// writes to Firestore. One API key covers every template listed in TEMPLATES below; adding a
-// template later (e.g. from the separate interview-results table that's planned) means adding an
-// entry there, not a new endpoint or key.
+// Called BY other teams to read Academy interview results. Read-only — never writes to Firestore.
+// Each consuming team has its OWN API key, which only opens that team's templates (API_KEYS
+// below), so one team can't read another team's results and one key can be rotated without
+// touching the other. Adding a template = an entry in TEMPLATES + its slug on the right key.
 //
-// Auth: header  x-api-key: <STUDENT_PORTAL_API_KEY>
+// Auth: header  x-api-key: <that team's key>
 //
 // GET /api/interview-results?template=irp-l1[&candidateId=<Academy UID>][&email=<candidateEmail>][&limit=100][&cursor=<nextCursor>]
 //
@@ -81,6 +82,62 @@ function sectionRemarks(domain) {
   return freeText ? freeText[1] : "";
 }
 
+// Display form of a raw Interview App status, same as formatStatusLabel/titleCaseKey in
+// src/App.jsx — keep in sync: "partially_completed" -> "Partially Completed".
+function titleCaseStatus(v) {
+  return String(v || "").trim().replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+// Same as bandFromCutoffs + VERDICT_CUTOFFS.SWE in src/App.jsx — keep in sync.
+function sweVerdictBand(finalScore) {
+  if (finalScore === null) return "";
+  if (finalScore >= 75) return "Strong Hire";
+  if (finalScore >= 60) return "Medium Hire";
+  if (finalScore >= 45) return "Low Hire";
+  return "Reject";
+}
+
+// Same as lowHireClearedStatus in src/App.jsx — keep in sync: Strong/Medium/Low Hire -> Cleared,
+// Reject -> Not Cleared, anything else shows the Interview App's own status (as the app displays it).
+function sweStatus(iv, band) {
+  if (iv.status === "completed") {
+    if (band === "Strong Hire" || band === "Medium Hire" || band === "Low Hire") return "Cleared";
+    if (band === "Reject") return "Not Cleared";
+  }
+  return titleCaseStatus(iv.status);
+}
+
+// Same as sweLevel in src/App.jsx — keep in sync. Blank if any of the six section ratings is missing.
+function sweLevel(r) {
+  const vals = [r.coreCsFundamentalsRating, r.sqlQueryTaskRating, r.oopConceptsRating,
+    r.oopDesignTaskRating, r.softwareDesignCleanCodeRating, r.codeReviewExerciseRating];
+  if (vals.some((v) => v === null)) return "";
+  const [coreCs, sql, oopConcepts, oopDesign, swDesign, codeReview] = vals;
+  if (coreCs >= 2.5 && sql >= 2.5 && oopConcepts >= 2.5 && oopDesign >= 2.5 && swDesign >= 2.5 && codeReview >= 2.5) return "L3";
+  if (coreCs >= 2.5 && sql >= 2.5 && oopConcepts >= 2.5 && oopDesign >= 2.5) return "L2";
+  if (coreCs >= 2.5 && sql >= 2.5) return "L1";
+  return "Below L1";
+}
+
+// Same as _statusDataMismatch in src/App.jsx — keep in sync: feedback was submitted but the
+// status isn't completed (partially completed is exempt), so the scores may belong to an earlier
+// attempt. Verdict Band and Levels are left blank for such rows, as in the app.
+function statusDataMismatch(iv) {
+  return !!iv.feedbackSubmittedAt && iv.status !== "completed" && !/partial/i.test(iv.status || "");
+}
+
+// SWE Fundamentals section -> [domain key, remarks field id], same as SWE_DOMAIN_KEYS /
+// SWE_REMARKS_FIELD_KEYS in src/App.jsx — keep in sync. Confirmed against real submissions.
+const SWE_SECTIONS = [
+  ["coreCsFundamentals", "l1_core_cs_fundamentals", "field_xgu0v"],
+  ["sqlQueryTask", "l1_sql_query_task", "field_l8dsp"],
+  ["oopConcepts", "l2_oop_concepts", "field_p1aqs"],
+  ["oopDesignTask", "l2_oop_design_task", "domain_remarks_7seab"],
+  ["softwareDesignCleanCode", "l3_software_design_clean_code", "domain_remarks_wz845"],
+  ["codeReviewExercise", "l3_code_review_exercise", "domain_remarks"],
+  ["communication", "communication", "domain_remarks"],
+];
+
 // Fields every template's result starts with.
 function commonFields(iv) {
   return {
@@ -147,7 +204,56 @@ const TEMPLATES = {
       };
     },
   },
+  "software-engineering-fundamentals": {
+    collection: "interviews",
+    templateName: "Software Engineering Fundamentals",
+    emailField: "candidateEmail",
+    candidateIdField: "candidateUid",
+    // Every column of the app's Software Engineering Fundamentals table except Cohort, with the
+    // same values (see the "SWE:" row builder + fillSweRubricColumns in src/App.jsx).
+    toResult: (iv) => {
+      const domains = iv.domains || {};
+      const finalScore = round2(iv.finalVerdict === undefined || iv.finalVerdict === null || iv.finalVerdict === "" ? null : Number(iv.finalVerdict) * 20);
+      const band = sweVerdictBand(finalScore);
+      const mismatch = statusDataMismatch(iv);
+      const r = {
+        ...commonFields(iv),
+        panelistName: iv.interviewerName || iv.interviewerEmail || "",
+        recordingLink: iv.meetingRecordingUrl || "",
+        transcriptLink: iv.transcriptUrl || "",
+      };
+      for (const [name, domainKey, remarksKey] of SWE_SECTIONS) {
+        const domain = domains[domainKey] || {};
+        r[`${name}Rating`] = round2(domain.domain_rating);
+        r[`${name}Remarks`] = domain[remarksKey] || "";
+      }
+      r.overallRemarks = domains.overall_remarks?.field_gckbh || iv.remarks || "";
+      r.finalScore = finalScore;
+      r.interviewIntegrityScore = round2(iv.integrityScore);
+      r.verdictBand = mismatch ? "" : band;
+      r.status = sweStatus(iv, band);
+      r.levels = mismatch ? "" : sweLevel(r);
+      return r;
+    },
+  },
 };
+
+// Which templates each team's key opens. A key whose env var isn't set is simply inactive.
+const API_KEYS = [
+  { envVar: "STUDENT_PORTAL_API_KEY", templates: ["irp-l1", "irp-gen-ai"] },
+  { envVar: "ACADEMY_INTERVIEWS_API_KEY", templates: ["software-engineering-fundamentals"] },
+];
+
+const sha256 = (v) => createHash("sha256").update(String(v)).digest();
+
+// Returns the API_KEYS entry the x-api-key header matches, or null. Compared as fixed-length
+// hashes in constant time so response timing doesn't leak how much of a key was right.
+function keyForRequest(req) {
+  const provided = req.headers["x-api-key"];
+  if (!provided) return null;
+  const providedHash = sha256(provided);
+  return API_KEYS.find(({ envVar }) => process.env[envVar] && timingSafeEqual(sha256(process.env[envVar]), providedHash)) || null;
+}
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -159,17 +265,16 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  try {
-    requireApiKey(req, "STUDENT_PORTAL_API_KEY");
-  } catch (err) {
-    return res.status(err.statusCode || 401).json({ error: err.message });
-  }
+  const key = keyForRequest(req);
+  if (!key) return res.status(401).json({ error: "Invalid or missing x-api-key header" });
 
+  // A template belonging to another team's key gets the same answer as one that doesn't exist,
+  // and only this key's own templates are listed, so no team learns what the others can read.
   const { template, candidateId, email, cursor } = req.query || {};
-  const def = Object.hasOwn(TEMPLATES, template) ? TEMPLATES[template] : null;
+  const def = key.templates.includes(template) && Object.hasOwn(TEMPLATES, template) ? TEMPLATES[template] : null;
   if (!def) {
     return res.status(400).json({
-      error: `Unknown or missing template. Valid values: ${Object.keys(TEMPLATES).join(", ")}`,
+      error: `Unknown or missing template. Valid values: ${key.templates.join(", ")}`,
     });
   }
 
