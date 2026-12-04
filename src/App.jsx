@@ -7008,13 +7008,15 @@ function academyOutcomeStatus(iv, band) {
 
 // Software Engineering Fundamentals' Status, rule given 2026-12-04: Strong/Medium/Low Hire ->
 // Cleared, Reject -> Not Cleared. SWE-only — Frontend Development/DSA/Backend keep
-// academyOutcomeStatus (Low Hire -> Not Cleared). Same non-completed passthrough and
-// completed-without-band "Completed" fallback.
+// academyOutcomeStatus (Low Hire -> Not Cleared). Every other case shows the Interview App's own
+// status as-is (no show, partially completed, etc.) — no separate "Completed" fallback (dropped
+// 2026-12-04, asked).
 function sweOutcomeStatus(iv, band) {
-  if (iv.status !== "completed") return iv.status || "";
-  if (band === "Strong Hire" || band === "Medium Hire" || band === "Low Hire") return "Cleared";
-  if (band === "Reject") return "Not Cleared";
-  return "Completed";
+  if (iv.status === "completed") {
+    if (band === "Strong Hire" || band === "Medium Hire" || band === "Low Hire") return "Cleared";
+    if (band === "Reject") return "Not Cleared";
+  }
+  return iv.status || "";
 }
 
 function titleCaseKey(key) {
@@ -7737,7 +7739,7 @@ const INTERVIEW_CRITERIA = {
     finalScore: "Interview App's final rating (out of 5) × 20 → out of 100.",
     verdict: VERDICT_CUTOFFS.SWE,
     blankOnMismatch: true,
-    clearance: `Completed interview: Strong Hire, Medium Hire or Low Hire → Cleared; Reject → Not Cleared. Completed but no Final Score yet → "Completed".`,
+    clearance: `Completed interview: Strong Hire, Medium Hire or Low Hire → Cleared; Reject → Not Cleared. Any other status (no show, partially completed, etc.) is shown as the Interview App has it.`,
     levels: [
       ["L3", "Core CS Fundamentals, SQL Query Task, OOP Concepts, OOP Design Task, Software Design & Clean Code and Code Review Exercise all ≥ 2.5"],
       ["L2", "Core CS Fundamentals, SQL Query Task, OOP Concepts and OOP Design Task all ≥ 2.5"],
