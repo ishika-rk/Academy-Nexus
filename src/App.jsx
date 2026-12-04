@@ -6384,7 +6384,16 @@ function downloadCsv(filename, columns, rows) {
 
 // Google-Sheets-style column filter: a funnel icon in the header opens a checklist of every
 // distinct value present in that column; `selected === null` means "all" (no filter applied).
-function StatusFilterHeader({ label, options, selected, onChange, thStyle, rowSpan }) {
+// Display-only: the Interview App's raw statuses come through lowercase with underscores
+// ("scheduled", "partially_completed") next to our own "Cleared"/"Not Cleared" — show them all
+// Title Case ("Partially Completed") so the Status column reads consistently. The underlying
+// values (used by filters, counts, Overview) stay as-is.
+const STATUS_DISPLAY_KEYS = new Set(["status", "finalStatus"]);
+function formatStatusLabel(v) {
+  return typeof v === "string" ? titleCaseKey(v.trim()) : v;
+}
+
+function StatusFilterHeader({ label, options, selected, onChange, thStyle, rowSpan, formatOption }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -6424,7 +6433,7 @@ function StatusFilterHeader({ label, options, selected, onChange, thStyle, rowSp
             ) : options.map(opt => (
               <label key={opt} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, padding: "3px 0", cursor: "pointer", color: C.text }}>
                 <input type="checkbox" checked={isChecked(opt)} onChange={() => toggle(opt)} />
-                {opt}
+                {formatOption ? formatOption(opt) : opt}
               </label>
             ))}
           </div>
@@ -6527,6 +6536,7 @@ function InterviewDataTable({ columns, rows, source, exportLabel, canDelete, onR
         onChange={(next) => setColumnFilters(f => ({ ...f, [col.key]: next }))}
         thStyle={{ ...thBase, background: bg, ...outcomeStyle, ...stickyStyle(colIndex, bg) }}
         rowSpan={rowSpan}
+        formatOption={STATUS_DISPLAY_KEYS.has(col.key) ? formatStatusLabel : undefined}
       />
     ) : (
       <th key={col.key} rowSpan={rowSpan} style={{ ...thBase, background: bg, ...outcomeStyle, ...stickyStyle(colIndex, bg) }}>{col.label}</th>
@@ -6620,7 +6630,7 @@ function InterviewDataTable({ columns, rows, source, exportLabel, canDelete, onR
               return (
               <tr key={row._docId ?? i} style={{ background: rowBg }}>
                 {columns.map((col, colIndex) => {
-                  const value = row[col.key];
+                  const value = STATUS_DISPLAY_KEYS.has(col.key) ? formatStatusLabel(row[col.key]) : row[col.key];
                   const hasValue = value !== undefined && value !== null && value !== "";
                   // Interview Integrity Score shows just the number in the cell, but the
                   // underlying proctoring/compliance checks (what was actually flagged) are more
@@ -6657,7 +6667,7 @@ function InterviewDataTable({ columns, rows, source, exportLabel, canDelete, onR
                             e.stopPropagation();
                             setExpanded({
                               label: "Data Mismatch Warning",
-                              value: `This interview is marked "${row[col.key]}" but feedback was submitted on ${row._feedbackSubmittedAt}.\n\nThis looks like a data issue on the Interview Coordinator App's side — most likely this doc was reused for a reschedule and the earlier attempt's scores/remarks were never cleared when the status changed. The rubric data shown for this row may belong to that earlier attempt rather than the current one. Verify with the Interview Coordinator App team before trusting it.`,
+                              value: `This interview is marked "${value}" but feedback was submitted on ${row._feedbackSubmittedAt}.\n\nThis looks like a data issue on the Interview Coordinator App's side — most likely this doc was reused for a reschedule and the earlier attempt's scores/remarks were never cleared when the status changed. The rubric data shown for this row may belong to that earlier attempt rather than the current one. Verify with the Interview Coordinator App team before trusting it.`,
                             });
                           }}
                           style={{ marginRight: 6, cursor: "pointer" }}
