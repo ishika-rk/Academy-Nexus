@@ -88,18 +88,23 @@ function titleCaseStatus(v) {
   return String(v || "").trim().replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-// Same as bandFromCutoffs + VERDICT_CUTOFFS.SWE in src/App.jsx — keep in sync.
-function sweVerdictBand(finalScore) {
+// Same as VERDICT_CUTOFFS in src/App.jsx — keep in sync. Separate entries even where the numbers
+// match, so each template's rule can change on its own (same as the app).
+const VERDICT_CUTOFFS = {
+  SWE: [["Strong Hire", 75], ["Medium Hire", 60], ["Low Hire", 45]],
+  BACKEND: [["Strong Hire", 75], ["Medium Hire", 60], ["Low Hire", 45]],
+};
+// Same as bandFromCutoffs in src/App.jsx — keep in sync. Below the last cutoff is "Reject".
+function bandFromCutoffs(finalScore, bands) {
   if (finalScore === null) return "";
-  if (finalScore >= 75) return "Strong Hire";
-  if (finalScore >= 60) return "Medium Hire";
-  if (finalScore >= 45) return "Low Hire";
-  return "Reject";
+  const hit = bands.find(([, min]) => finalScore >= min);
+  return hit ? hit[0] : "Reject";
 }
 
-// Same as lowHireClearedStatus in src/App.jsx — keep in sync: Strong/Medium/Low Hire -> Cleared,
-// Reject -> Not Cleared, anything else shows the Interview App's own status (as the app displays it).
-function sweStatus(iv, band) {
+// Same as lowHireClearedStatus in src/App.jsx (used by SWE Fundamentals and Backend Development) —
+// keep in sync: Strong/Medium/Low Hire -> Cleared, Reject -> Not Cleared, anything else shows the
+// Interview App's own status (as the app displays it).
+function lowHireClearedStatus(iv, band) {
   if (iv.status === "completed") {
     if (band === "Strong Hire" || band === "Medium Hire" || band === "Low Hire") return "Cleared";
     if (band === "Reject") return "Not Cleared";
@@ -116,6 +121,20 @@ function sweLevel(r) {
   if (coreCs >= 2.5 && sql >= 2.5 && oopConcepts >= 2.5 && oopDesign >= 2.5 && swDesign >= 2.5 && codeReview >= 2.5) return "L3";
   if (coreCs >= 2.5 && sql >= 2.5 && oopConcepts >= 2.5 && oopDesign >= 2.5) return "L2";
   if (coreCs >= 2.5 && sql >= 2.5) return "L1";
+  return "Below L1";
+}
+
+// Same as backendLevel in src/App.jsx — keep in sync. Uses the six L1-L4 sections (not Project /
+// API Deep-Dive or Communication); blank if any of them is missing.
+function backendLevel(r) {
+  const vals = [r.l1BackendFoundationsRating, r.l1CrudEndpointTaskRating, r.l2DatabaseAuthRating,
+    r.l2DebugFixTaskRating, r.l3BackendAdvancedRating, r.l4ProductionBackendRating];
+  if (vals.some((v) => v === null)) return "";
+  const [foundations, crud, dbAuth, debugFix, advanced, production] = vals;
+  if (foundations >= 2.5 && crud >= 2.5 && dbAuth >= 2.5 && debugFix >= 2.5 && advanced >= 2.5 && production >= 2.5) return "L4";
+  if (foundations >= 2.5 && crud >= 2.5 && dbAuth >= 2.5 && debugFix >= 2.5 && advanced >= 2.5) return "L3";
+  if (foundations >= 2.5 && crud >= 2.5 && dbAuth >= 2.5 && debugFix >= 2.5) return "L2";
+  if (foundations >= 2.5 && crud >= 2.5) return "L1";
   return "Below L1";
 }
 
@@ -137,6 +156,46 @@ const SWE_SECTIONS = [
   ["codeReviewExercise", "l3_code_review_exercise", "domain_remarks"],
   ["communication", "communication", "domain_remarks"],
 ];
+
+// Backend Development section -> [domain key, remarks field id], same as BACKEND_DOMAIN_KEYS /
+// BACKEND_REMARKS_FIELD_KEYS in src/App.jsx — keep in sync. Confirmed against a real submission.
+const BACKEND_SECTIONS = [
+  ["projectApiDeepDive", "project_api_deep_dive", "field_xgu0v"],
+  ["l1BackendFoundations", "l1_backend_foundations", "field_l8dsp"],
+  ["l1CrudEndpointTask", "l1_crud_endpoint_task", "field_p1aqs"],
+  ["l2DatabaseAuth", "l2_database_auth", "domain_remarks_7seab"],
+  ["l2DebugFixTask", "l2_debug_fix_task", "domain_remarks_wz845"],
+  ["l3BackendAdvanced", "l3_backend_advanced", "domain_remarks"],
+  ["l4ProductionBackend", "l4_production_backend", "domain_remarks"],
+  ["communication", "communication", "field_gckbh"],
+];
+
+// Builds a result for the Academy Competencies templates: every column of the app's table except
+// Cohort, with the same values (see the "SWE:" / "BACKEND:" row builders in src/App.jsx).
+function competencyResult(iv, { sections, overallRemarks, bands, level }) {
+  const domains = iv.domains || {};
+  const finalScore = round2(iv.finalVerdict === undefined || iv.finalVerdict === null || iv.finalVerdict === "" ? null : Number(iv.finalVerdict) * 20);
+  const band = bandFromCutoffs(finalScore, bands);
+  const mismatch = statusDataMismatch(iv);
+  const r = {
+    ...commonFields(iv),
+    panelistName: iv.interviewerName || iv.interviewerEmail || "",
+    recordingLink: iv.meetingRecordingUrl || "",
+    transcriptLink: iv.transcriptUrl || "",
+  };
+  for (const [name, domainKey, remarksKey] of sections) {
+    const domain = domains[domainKey] || {};
+    r[`${name}Rating`] = round2(domain.domain_rating);
+    r[`${name}Remarks`] = domain[remarksKey] || "";
+  }
+  r.overallRemarks = overallRemarks(domains) || iv.remarks || "";
+  r.finalScore = finalScore;
+  r.interviewIntegrityScore = round2(iv.integrityScore);
+  r.verdictBand = mismatch ? "" : band;
+  r.status = lowHireClearedStatus(iv, band);
+  r.levels = mismatch ? "" : level(r);
+  return r;
+}
 
 // Fields every template's result starts with.
 function commonFields(iv) {
@@ -209,39 +268,31 @@ const TEMPLATES = {
     templateName: "Software Engineering Fundamentals",
     emailField: "candidateEmail",
     candidateIdField: "candidateUid",
-    // Every column of the app's Software Engineering Fundamentals table except Cohort, with the
-    // same values (see the "SWE:" row builder + fillSweRubricColumns in src/App.jsx).
-    toResult: (iv) => {
-      const domains = iv.domains || {};
-      const finalScore = round2(iv.finalVerdict === undefined || iv.finalVerdict === null || iv.finalVerdict === "" ? null : Number(iv.finalVerdict) * 20);
-      const band = sweVerdictBand(finalScore);
-      const mismatch = statusDataMismatch(iv);
-      const r = {
-        ...commonFields(iv),
-        panelistName: iv.interviewerName || iv.interviewerEmail || "",
-        recordingLink: iv.meetingRecordingUrl || "",
-        transcriptLink: iv.transcriptUrl || "",
-      };
-      for (const [name, domainKey, remarksKey] of SWE_SECTIONS) {
-        const domain = domains[domainKey] || {};
-        r[`${name}Rating`] = round2(domain.domain_rating);
-        r[`${name}Remarks`] = domain[remarksKey] || "";
-      }
-      r.overallRemarks = domains.overall_remarks?.field_gckbh || iv.remarks || "";
-      r.finalScore = finalScore;
-      r.interviewIntegrityScore = round2(iv.integrityScore);
-      r.verdictBand = mismatch ? "" : band;
-      r.status = sweStatus(iv, band);
-      r.levels = mismatch ? "" : sweLevel(r);
-      return r;
-    },
+    toResult: (iv) => competencyResult(iv, {
+      sections: SWE_SECTIONS,
+      overallRemarks: (d) => d.overall_remarks?.field_gckbh,
+      bands: VERDICT_CUTOFFS.SWE,
+      level: sweLevel,
+    }),
+  },
+  "backend-development": {
+    collection: "interviews",
+    templateName: "Backend Development",
+    emailField: "candidateEmail",
+    candidateIdField: "candidateUid",
+    toResult: (iv) => competencyResult(iv, {
+      sections: BACKEND_SECTIONS,
+      overallRemarks: (d) => d.overall_remarks?.domain_remarks,
+      bands: VERDICT_CUTOFFS.BACKEND,
+      level: backendLevel,
+    }),
   },
 };
 
 // Which templates each team's key opens. A key whose env var isn't set is simply inactive.
 const API_KEYS = [
   { envVar: "STUDENT_PORTAL_API_KEY", templates: ["irp-l1", "irp-gen-ai"] },
-  { envVar: "ACADEMY_INTERVIEWS_API_KEY", templates: ["software-engineering-fundamentals"] },
+  { envVar: "ACADEMY_INTERVIEWS_API_KEY", templates: ["software-engineering-fundamentals", "backend-development"] },
 ];
 
 const sha256 = (v) => createHash("sha256").update(String(v)).digest();
