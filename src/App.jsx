@@ -7023,9 +7023,9 @@ function academyOutcomeStatus(iv, band) {
   return "Completed";
 }
 
-// Software Engineering Fundamentals' and Backend Development's Status, rule given 2026-12-04
-// (SWE first, Backend same day): Strong/Medium/Low Hire -> Cleared, Reject -> Not Cleared.
-// Frontend Development/DSA keep academyOutcomeStatus (Low Hire -> Not Cleared). Every other case shows the Interview App's own
+// Software Engineering Fundamentals', Backend Development's and Frontend Development's Status,
+// rule given 2026-12-04 (SWE, Backend) and 2026-12-07 (Frontend): Strong/Medium/Low Hire ->
+// Cleared, Reject -> Not Cleared. DSA keeps academyOutcomeStatus (Low Hire -> Not Cleared). Every other case shows the Interview App's own
 // status as-is (no show, partially completed, etc.) — no separate "Completed" fallback (dropped
 // 2026-12-04, asked).
 function lowHireClearedStatus(iv, band) {
@@ -7595,7 +7595,7 @@ const ACADEMY_ROW_BUILDERS = {
       interviewIntegrityScore: integrityScore(iv),
       _integrityDetails: iv.domains?.integrity || null,
       verdict: common._statusDataMismatch ? "" : band,
-      status: academyOutcomeStatus(iv, band),
+      status: lowHireClearedStatus(iv, band),
     }, iv);
     if (common._statusDataMismatch) row.levels = "";
     return row;
@@ -7732,7 +7732,7 @@ const INTERVIEW_CRITERIA = {
     verdict: VERDICT_CUTOFFS.FRONTEND,
     verdictNote: "Exception: Riya (391f75ec-28bf-49aa-81a8-df9576ad4474) uses Strong Hire ≥ 75, Medium Hire ≥ 60, Low Hire ≥ 45, Reject < 45.",
     blankOnMismatch: true,
-    clearance: HIRE_BAND_CLEARANCE(VERDICT_CUTOFFS.FRONTEND),
+    clearance: `Completed interview: Strong Hire, Medium Hire or Low Hire → Cleared; Reject → Not Cleared. Any other status (no show, partially completed, etc.) is shown as the Interview App has it.`,
     levels: [
       ["L4", "HTML & CSS ≥ 4 AND JavaScript ≥ 4 AND React ≥ 4 AND Machine Coding ≥ 4"],
       ["L3", "React ≥ 3 AND Machine Coding ≥ 3"],
