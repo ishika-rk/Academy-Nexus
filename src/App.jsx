@@ -6928,7 +6928,14 @@ const VERDICT_CUTOFFS = {
   SWE:      { bands: [["Strong Hire", 75], ["Medium Hire", 60], ["Low Hire", 45]], below: "Reject" },
   BACKEND:  { bands: [["Strong Hire", 75], ["Medium Hire", 60], ["Low Hire", 45]], below: "Reject" },
   IRPGENAI: { bands: [["Strong Hire", 70], ["Medium Hire", 60], ["Low Hire", 40]], below: "Rejected" },
+  // One-off Frontend Development exception, given 2026-12-07: the candidates listed in
+  // FRONTEND_VERDICT_EXCEPTIONS were banded on 45/60/75 instead of Frontend's usual 50/65/80.
+  FRONTEND_EXCEPTION: { bands: [["Strong Hire", 75], ["Medium Hire", 60], ["Low Hire", 45]], below: "Reject" },
 };
+// Candidate IDs (candidateUid) that use VERDICT_CUTOFFS.FRONTEND_EXCEPTION on the Frontend tab.
+const FRONTEND_VERDICT_EXCEPTIONS = new Set([
+  "391f75ec-28bf-49aa-81a8-df9576ad4474", // Riya
+]);
 
 // A blank Final Score stays blank rather than falling through to the lowest band.
 function bandFromCutoffs(finalScore, { bands, below }) {
@@ -7568,8 +7575,10 @@ const ACADEMY_ROW_BUILDERS = {
   // see fillFrontendDevRubricColumns for what's different about this bucket's domain shape.
   "FRONTEND:": (iv) => {
     const finalScore = scaleOutOfFiveToHundred(iv.finalVerdict);
-    const band = verdictBand(finalScore);
     const common = academyCommonFields(iv);
+    const band = FRONTEND_VERDICT_EXCEPTIONS.has(common.candidateId)
+      ? bandFromCutoffs(finalScore, VERDICT_CUTOFFS.FRONTEND_EXCEPTION)
+      : verdictBand(finalScore);
     // Verdict Band and Levels are both trust-sensitive derived judgments (hire recommendation /
     // skill tier) — for a row flagged _statusDataMismatch (feedback submitted but status isn't
     // "completed", see academyCommonFields), don't compute either from data that may belong to a
@@ -7721,6 +7730,7 @@ const INTERVIEW_CRITERIA = {
   "FRONTEND:": {
     finalScore: "Interview App's final rating (out of 5) × 20 → out of 100.",
     verdict: VERDICT_CUTOFFS.FRONTEND,
+    verdictNote: "Exception: Riya (391f75ec-28bf-49aa-81a8-df9576ad4474) uses Strong Hire ≥ 75, Medium Hire ≥ 60, Low Hire ≥ 45, Reject < 45.",
     blankOnMismatch: true,
     clearance: HIRE_BAND_CLEARANCE(VERDICT_CUTOFFS.FRONTEND),
     levels: [
@@ -7812,6 +7822,7 @@ function InterviewCriteriaPanel({ criteria }) {
             </tr>
           </tbody>
         </table>
+        {criteria.verdictNote && <p style={{ ...p, fontSize: 12, color: C.muted, marginTop: 6 }}>{criteria.verdictNote}</p>}
       </>)}
 
       <div style={h}>Status</div>
