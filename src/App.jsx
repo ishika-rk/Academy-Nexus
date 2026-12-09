@@ -6639,7 +6639,11 @@ function InterviewDataTable({ columns, rows, source, exportLabel, canDelete, onR
                   // is more useful than the bare number.
                   const details = col.key === "interviewIntegrityScore" ? row._integrityDetails : null;
                   const descriptor = row._domainDescriptors?.[col.key];
-                  const clickable = hasValue || !!details || !!descriptor;
+                  // TEMPORARY debug aid, 2026-12-09: clicking Candidate ID dumps the raw synced
+                  // payload so Frontend Development 2.0's new sections (Production Frontend,
+                  // Communication — added 2026-09-26) can be mapped. Remove once confirmed.
+                  const rawDomainsDebug = col.key === "candidateId" ? row._rawDomainsDebug : null;
+                  const clickable = hasValue || !!details || !!descriptor || !!rawDomainsDebug;
                   // Data-mismatch warning: confirmed 2026-09-14 (Hitheesha, Frontend Development)
                   // that the Interview Coordinator App can leave a doc's feedbackSubmittedAt/
                   // domains/finalVerdict populated from an earlier attempt after the doc gets
@@ -6657,6 +6661,7 @@ function InterviewDataTable({ columns, rows, source, exportLabel, canDelete, onR
                       onClick={clickable ? () => setExpanded(
                         details ? { label: "Interview Integrity Details", value: formatIntegrityDetails(details) }
                         : descriptor ? { label: `${col.label} — Descriptor`, value: descriptor }
+                        : rawDomainsDebug ? { label: "Candidate ID — DEBUG (raw synced payload)", value: JSON.stringify(rawDomainsDebug, null, 2) }
                         : { label: col.label, value }
                       ) : undefined}
                     >
@@ -7585,6 +7590,9 @@ const ACADEMY_ROW_BUILDERS = {
     // different attempt. Final Score and Clearance Status still show their raw values regardless.
     const row = fillFrontendDevRubricColumns({
       ...common,
+      // TEMPORARY debug field, 2026-12-09 — see rawDomainsDebug in InterviewDataTable. Remove
+      // once Frontend Development 2.0's rubric field mapping is confirmed.
+      _rawDomainsDebug: { templateName: iv.templateName, scheduledDate: iv.scheduledDate, status: iv.status, finalVerdict: iv.finalVerdict ?? null, domains: iv.domains || null },
       // Unlike every other bucket, Frontend Development's overall comment isn't in the flat
       // feedback.comments field (iv.remarks) — confirmed 2026-09-14 it comes back empty there for
       // a real completed submission that DID have an overall comment, sitting instead in
