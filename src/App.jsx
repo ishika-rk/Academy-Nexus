@@ -5913,6 +5913,7 @@ const INTERVIEW_BUCKETS = [
   { id: "B", label: "Bucket B", subheaders: ["TR1", "TR2"] },
   { id: "C", label: "Bucket C", subheaders: [] },
   { id: "FRONTEND", label: "Frontend Development", subheaders: [] },
+  { id: "FRONTEND2", label: "Frontend Development 2.0", subheaders: [] },
   { id: "DSA", label: "Programming with Problem Solving (DSA)", subheaders: [] },
   { id: "SWE", label: "Software Engineering Fundamentals", subheaders: [] },
   { id: "BACKEND", label: "Backend Development", subheaders: [] },
@@ -6176,6 +6177,27 @@ const FRONTEND_DEV_COLUMNS = [
   { key: "levels", label: "Levels" },
 ];
 
+// Frontend Development 2.0 — same "Frontend Development" template in the Interview App, but from
+// 2026-09-26 it gained Production Frontend and Communication sections and new Levels rules (see
+// FRONTEND_V2_FROM). Same columns as v1 plus those two sections; Communication is shown but isn't
+// part of Levels (confirmed 2026-12-09).
+const FRONTEND_DEV_2_GROUPS = {
+  ...FRONTEND_DEV_GROUPS,
+  productionFrontend: { name: "Production Frontend", header: "#2F5597", headerText: "#fff", sub: "#D9E1F2", subText: "#1f2937" },
+  communication: { name: "Communication", header: "#00796B", headerText: "#fff", sub: "#D5EFEC", subText: "#1f2937" },
+};
+const FRONTEND_DEV_2_COLUMNS = (() => {
+  const at = FRONTEND_DEV_COLUMNS.findIndex(c => c.key === "overallRemarks");
+  return [
+    ...FRONTEND_DEV_COLUMNS.slice(0, at),
+    { key: "productionFrontend", label: "Production Frontend", subLabel: "Rating (0-5)", group: FRONTEND_DEV_2_GROUPS.productionFrontend },
+    { key: "productionFrontendRemarks", label: "Production Frontend Remarks", subLabel: "Remarks", group: FRONTEND_DEV_2_GROUPS.productionFrontend },
+    { key: "communication", label: "Communication", subLabel: "Rating (0-5)", group: FRONTEND_DEV_2_GROUPS.communication },
+    { key: "communicationRemarks", label: "Communication Remarks", subLabel: "Remarks", group: FRONTEND_DEV_2_GROUPS.communication },
+    ...FRONTEND_DEV_COLUMNS.slice(at),
+  ];
+})();
+
 // Same color-per-section treatment as FRONTEND_DEV_GROUPS above.
 const DSA_GROUPS = {
   problem1Approach: { name: "Problem 1 Approach", header: "#4472C4", headerText: "#fff", sub: "#DCE6F1", subText: "#1f2937" },
@@ -6324,6 +6346,7 @@ const INTERVIEW_TABLE_COLUMNS = {
   "B:TR1": { columns: BUCKET_B_TR1_COLUMNS, source: "the Interview App" },
   "B:TR2": { columns: BUCKET_B_TR2_COLUMNS, source: "the Interview App" },
   "FRONTEND:": { columns: FRONTEND_DEV_COLUMNS, source: "the Interview App" },
+  "FRONTEND2:": { columns: FRONTEND_DEV_2_COLUMNS, source: "the Interview App" },
   "DSA:": { columns: DSA_COLUMNS, source: "the Interview App" },
   "SWE:": { columns: SWE_FUNDAMENTALS_COLUMNS, source: "the Interview App" },
   "BACKEND:": { columns: BACKEND_COLUMNS, source: "the Interview App" },
@@ -6639,11 +6662,7 @@ function InterviewDataTable({ columns, rows, source, exportLabel, canDelete, onR
                   // is more useful than the bare number.
                   const details = col.key === "interviewIntegrityScore" ? row._integrityDetails : null;
                   const descriptor = row._domainDescriptors?.[col.key];
-                  // TEMPORARY debug aid, 2026-12-09: clicking Candidate ID dumps the raw synced
-                  // payload so Frontend Development 2.0's new sections (Production Frontend,
-                  // Communication — added 2026-09-26) can be mapped. Remove once confirmed.
-                  const rawDomainsDebug = col.key === "candidateId" ? row._rawDomainsDebug : null;
-                  const clickable = hasValue || !!details || !!descriptor || !!rawDomainsDebug;
+                  const clickable = hasValue || !!details || !!descriptor;
                   // Data-mismatch warning: confirmed 2026-09-14 (Hitheesha, Frontend Development)
                   // that the Interview Coordinator App can leave a doc's feedbackSubmittedAt/
                   // domains/finalVerdict populated from an earlier attempt after the doc gets
@@ -6661,7 +6680,6 @@ function InterviewDataTable({ columns, rows, source, exportLabel, canDelete, onR
                       onClick={clickable ? () => setExpanded(
                         details ? { label: "Interview Integrity Details", value: formatIntegrityDetails(details) }
                         : descriptor ? { label: `${col.label} — Descriptor`, value: descriptor }
-                        : rawDomainsDebug ? { label: "Candidate ID — DEBUG (raw synced payload)", value: JSON.stringify(rawDomainsDebug, null, 2) }
                         : { label: col.label, value }
                       ) : undefined}
                     >
@@ -6789,6 +6807,26 @@ const DIRECT_TEMPLATE_SLOTS = {
   // doc — if this table stays empty after a sync, check this string first.
   "IRP L1 Human Interview": "IRPL1:",
 };
+// Frontend Development 2.0: both versions live under the one "Frontend Development" template in
+// the Interview App, so they're split by Interview Date (scheduledDate, "YYYY-MM-DD") — on or after
+// this date goes to the 2.0 table (given 2026-12-09). A doc with no date stays on v1.
+const FRONTEND_V2_FROM = "2026-09-26";
+// The slot an interview doc's row belongs to. Use this (not parseAcademySlot) for interview docs;
+// parseAcademySlot alone only knows the template name, which can't tell the two Frontend versions apart.
+function academySlotOf(iv) {
+  const slot = parseAcademySlot(iv.templateName);
+  if (slot === "FRONTEND:" && String(iv.scheduledDate || "") >= FRONTEND_V2_FROM) return "FRONTEND2:";
+  return slot;
+}
+// Frontend Development 2.0 shares v1's eligibility list (decided 2026-12-09) — lists are uploaded
+// against the "Frontend Development" template, which covers both versions.
+function eligibilitySlotOf(slotKey) {
+  return slotKey === "FRONTEND2:" ? "FRONTEND:" : slotKey;
+}
+// Overview: one row per eligibility list, so v1 + 2.0 are counted together under "Frontend
+// Development" — otherwise a student interviewed in 2.0 would show as Pending in v1.
+const STATS_SLOT_MEMBERS = { "FRONTEND:": ["FRONTEND:", "FRONTEND2:"] };
+
 function parseAcademySlot(templateName) {
   const name = (templateName || "").trim();
   if (DIRECT_TEMPLATE_SLOTS[name]) return DIRECT_TEMPLATE_SLOTS[name];
@@ -6929,15 +6967,18 @@ function scaleOutOfFiveToHundred(raw) {
 //   2026-10-25.
 const VERDICT_CUTOFFS = {
   FRONTEND: { bands: [["Strong Hire", 80], ["Medium Hire", 65], ["Low Hire", 50]], below: "Reject" },
+  FRONTEND2: { bands: [["Strong Hire", 80], ["Medium Hire", 65], ["Low Hire", 50]], below: "Reject" },
   DSA:      { bands: [["Strong Hire", 80], ["Medium Hire", 65], ["Low Hire", 50]], below: "Reject" },
   SWE:      { bands: [["Strong Hire", 75], ["Medium Hire", 60], ["Low Hire", 45]], below: "Reject" },
   BACKEND:  { bands: [["Strong Hire", 75], ["Medium Hire", 60], ["Low Hire", 45]], below: "Reject" },
   IRPGENAI: { bands: [["Strong Hire", 70], ["Medium Hire", 60], ["Low Hire", 40]], below: "Rejected" },
   // One-off Frontend Development exception, given 2026-12-07: the candidates listed in
   // FRONTEND_VERDICT_EXCEPTIONS were banded on 45/60/75 instead of Frontend's usual 50/65/80.
+  // Riya's interview was 2026-09-28, so it applies on the Frontend Development 2.0 table.
   FRONTEND_EXCEPTION: { bands: [["Strong Hire", 75], ["Medium Hire", 60], ["Low Hire", 45]], below: "Reject" },
 };
-// Candidate IDs (candidateUid) that use VERDICT_CUTOFFS.FRONTEND_EXCEPTION on the Frontend tab.
+// Candidate IDs (candidateUid) that use VERDICT_CUTOFFS.FRONTEND_EXCEPTION — checked on both
+// Frontend tables, so an entry works whichever version the interview falls in.
 const FRONTEND_VERDICT_EXCEPTIONS = new Set([
   "391f75ec-28bf-49aa-81a8-df9576ad4474", // Riya
 ]);
@@ -6952,6 +6993,7 @@ function bandFromCutoffs(finalScore, { bands, below }) {
 }
 
 const verdictBand = (finalScore) => bandFromCutoffs(finalScore, VERDICT_CUTOFFS.FRONTEND);
+const frontend2VerdictBand = (finalScore) => bandFromCutoffs(finalScore, VERDICT_CUTOFFS.FRONTEND2);
 const dsaVerdictBand = (finalScore) => bandFromCutoffs(finalScore, VERDICT_CUTOFFS.DSA);
 const sweVerdictBand = (finalScore) => bandFromCutoffs(finalScore, VERDICT_CUTOFFS.SWE);
 const backendVerdictBand = (finalScore) => bandFromCutoffs(finalScore, VERDICT_CUTOFFS.BACKEND);
@@ -7173,25 +7215,73 @@ function frontendDevLevel(row) {
   return "Below L1";
 }
 
-function fillFrontendDevRubricColumns(row, iv) {
+// Frontend Development 2.0's two extra sections, mapped from a real completed submission
+// (Riya, 2026-09-28, via the temporary Candidate ID debug hook, 2026-12-09). Same pattern as
+// v1: rating read from domain_rating, opaque field ids only for the descriptor. Overall Remarks
+// also moved in 2.0 — see the "FRONTEND2:" row builder.
+const FRONTEND_DEV_2_DOMAIN_KEYS = {
+  ...FRONTEND_DEV_DOMAIN_KEYS,
+  productionFrontend: "production_frontend", productionFrontendRemarks: "production_frontend",
+  communication: "communication", communicationRemarks: "communication",
+};
+const FRONTEND_DEV_2_RATING_FIELD_KEYS = {
+  ...FRONTEND_DEV_RATING_FIELD_KEYS,
+  productionFrontend: "subject",
+  communication: "question_rating",
+};
+const FRONTEND_DEV_2_REMARKS_FIELD_KEYS = {
+  ...FRONTEND_DEV_REMARKS_FIELD_KEYS,
+  productionFrontendRemarks: "domain_remarks",
+  communicationRemarks: "domain_remarks",
+};
+// Frontend Development 2.0's Levels tier, rule given 2026-12-09 (interviews from 2026-09-26):
+//   L4   htmlCss, javascript, react, machineCoding AND productionFrontend all >= 2.5
+//   L3   else htmlCss, javascript, react AND machineCoding all >= 2.5
+//   L2   else htmlCss AND javascript >= 2.5
+//   L1   else htmlCss >= 2.5
+//   Below L1  otherwise
+// Communication is NOT part of it. Blank if any of the five ratings is missing.
+function frontendDev2Level(row) {
+  const vals = [row.htmlCss, row.javascript, row.react, row.machineCoding, row.productionFrontend];
+  if (vals.some(v => v === "" || v === null || v === undefined)) return "";
+  const [htmlCss, javascript, react, machineCoding, production] = vals.map(Number);
+  if (htmlCss >= 2.5 && javascript >= 2.5 && react >= 2.5 && machineCoding >= 2.5 && production >= 2.5) return "L4";
+  if (htmlCss >= 2.5 && javascript >= 2.5 && react >= 2.5 && machineCoding >= 2.5) return "L3";
+  if (htmlCss >= 2.5 && javascript >= 2.5) return "L2";
+  if (htmlCss >= 2.5) return "L1";
+  return "Below L1";
+}
+
+const FRONTEND_DEV_V1_SPEC = {
+  columns: FRONTEND_DEV_COLUMNS, domainKeys: FRONTEND_DEV_DOMAIN_KEYS,
+  ratingFieldKeys: FRONTEND_DEV_RATING_FIELD_KEYS, remarksFieldKeys: FRONTEND_DEV_REMARKS_FIELD_KEYS,
+  level: frontendDevLevel,
+};
+const FRONTEND_DEV_V2_SPEC = {
+  columns: FRONTEND_DEV_2_COLUMNS, domainKeys: FRONTEND_DEV_2_DOMAIN_KEYS,
+  ratingFieldKeys: FRONTEND_DEV_2_RATING_FIELD_KEYS, remarksFieldKeys: FRONTEND_DEV_2_REMARKS_FIELD_KEYS,
+  level: frontendDev2Level,
+};
+
+function fillFrontendDevRubricColumns(row, iv, spec = FRONTEND_DEV_V1_SPEC) {
   const domains = iv.domains || {};
-  for (const col of FRONTEND_DEV_COLUMNS) {
+  for (const col of spec.columns) {
     if (!col.group || row[col.key] !== undefined) continue;
-    const domain = domains[FRONTEND_DEV_DOMAIN_KEYS[col.key]] || {};
-    const remarksFieldKey = FRONTEND_DEV_REMARKS_FIELD_KEYS[col.key];
+    const domain = domains[spec.domainKeys[col.key]] || {};
+    const remarksFieldKey = spec.remarksFieldKeys[col.key];
     if (remarksFieldKey) {
       row[col.key] = domain[remarksFieldKey] || "";
       continue;
     }
     row[col.key] = round2(domain.domain_rating ?? "");
-    const fieldKey = FRONTEND_DEV_RATING_FIELD_KEYS[col.key];
+    const fieldKey = spec.ratingFieldKeys[col.key];
     const descriptor = domain.descriptors?.cards?.[0]?.[fieldKey];
     if (descriptor) {
       row._domainDescriptors = row._domainDescriptors || {};
       row._domainDescriptors[col.key] = descriptor;
     }
   }
-  row.levels = frontendDevLevel(row);
+  row.levels = spec.level(row);
   return row;
 }
 
@@ -7590,9 +7680,6 @@ const ACADEMY_ROW_BUILDERS = {
     // different attempt. Final Score and Clearance Status still show their raw values regardless.
     const row = fillFrontendDevRubricColumns({
       ...common,
-      // TEMPORARY debug field, 2026-12-09 — see rawDomainsDebug in InterviewDataTable. Remove
-      // once Frontend Development 2.0's rubric field mapping is confirmed.
-      _rawDomainsDebug: { templateName: iv.templateName, scheduledDate: iv.scheduledDate, status: iv.status, finalVerdict: iv.finalVerdict ?? null, domains: iv.domains || null },
       // Unlike every other bucket, Frontend Development's overall comment isn't in the flat
       // feedback.comments field (iv.remarks) — confirmed 2026-09-14 it comes back empty there for
       // a real completed submission that DID have an overall comment, sitting instead in
@@ -7605,6 +7692,29 @@ const ACADEMY_ROW_BUILDERS = {
       verdict: common._statusDataMismatch ? "" : band,
       status: lowHireClearedStatus(iv, band),
     }, iv);
+    if (common._statusDataMismatch) row.levels = "";
+    return row;
+  },
+  // Frontend Development 2.0 (interviews from FRONTEND_V2_FROM, same template) — same Verdict
+  // Band cutoffs, exception list and Status rule as v1, but its own columns and Levels
+  // (FRONTEND_DEV_V2_SPEC). Overall Remarks moved in 2.0: confirmed 2026-12-09 at
+  // domains.overall_remarks.domain_remarks (v1's overall_feedback kept as a fallback).
+  "FRONTEND2:": (iv) => {
+    const finalScore = scaleOutOfFiveToHundred(iv.finalVerdict);
+    const common = academyCommonFields(iv);
+    const band = FRONTEND_VERDICT_EXCEPTIONS.has(common.candidateId)
+      ? bandFromCutoffs(finalScore, VERDICT_CUTOFFS.FRONTEND_EXCEPTION)
+      : frontend2VerdictBand(finalScore);
+    // Same _statusDataMismatch handling as "FRONTEND:".
+    const row = fillFrontendDevRubricColumns({
+      ...common,
+      overallRemarks: iv.domains?.overall_remarks?.domain_remarks || iv.domains?.overall_feedback?.domain_remarks || iv.remarks || "",
+      finalScore,
+      interviewIntegrityScore: integrityScore(iv),
+      _integrityDetails: iv.domains?.integrity || null,
+      verdict: common._statusDataMismatch ? "" : band,
+      status: lowHireClearedStatus(iv, band),
+    }, iv, FRONTEND_DEV_V2_SPEC);
     if (common._statusDataMismatch) row.levels = "";
     return row;
   },
@@ -7738,7 +7848,6 @@ const INTERVIEW_CRITERIA = {
   "FRONTEND:": {
     finalScore: "Interview App's final rating (out of 5) × 20 → out of 100.",
     verdict: VERDICT_CUTOFFS.FRONTEND,
-    verdictNote: "Exception: Riya (391f75ec-28bf-49aa-81a8-df9576ad4474) uses Strong Hire ≥ 75, Medium Hire ≥ 60, Low Hire ≥ 45, Reject < 45.",
     blankOnMismatch: true,
     clearance: `Completed interview: Strong Hire, Medium Hire or Low Hire → Cleared; Reject → Not Cleared. Any other status (no show, partially completed, etc.) is shown as the Interview App has it.`,
     levels: [
@@ -7749,6 +7858,23 @@ const INTERVIEW_CRITERIA = {
       ["Below L1", "none of the above"],
     ],
     levelsNote: "Checked top to bottom — the first rule that matches wins. Blank if any of the four ratings is missing.",
+    scopeNote: "Interviews dated before 26 Sept 2026. From 26 Sept they're in Frontend Development 2.0.",
+  },
+  "FRONTEND2:": {
+    scopeNote: "Frontend Development interviews dated 26 Sept 2026 or later (same Interview App template as v1).",
+    finalScore: "Interview App's final rating (out of 5) × 20 → out of 100.",
+    verdict: VERDICT_CUTOFFS.FRONTEND2,
+    verdictNote: "Exception: Riya (391f75ec-28bf-49aa-81a8-df9576ad4474) uses Strong Hire ≥ 75, Medium Hire ≥ 60, Low Hire ≥ 45, Reject < 45.",
+    blankOnMismatch: true,
+    clearance: `Completed interview: Strong Hire, Medium Hire or Low Hire → Cleared; Reject → Not Cleared. Any other status (no show, partially completed, etc.) is shown as the Interview App has it.`,
+    levels: [
+      ["L4", "HTML & CSS ≥ 2.5 AND JavaScript ≥ 2.5 AND React ≥ 2.5 AND Machine Coding ≥ 2.5 AND Production Frontend ≥ 2.5"],
+      ["L3", "HTML & CSS ≥ 2.5 AND JavaScript ≥ 2.5 AND React ≥ 2.5 AND Machine Coding ≥ 2.5"],
+      ["L2", "HTML & CSS ≥ 2.5 AND JavaScript ≥ 2.5"],
+      ["L1", "HTML & CSS ≥ 2.5"],
+      ["Below L1", "none of the above"],
+    ],
+    levelsNote: "Checked top to bottom — the first rule that matches wins. Communication is not part of Levels. Blank if any of the five ratings is missing.",
   },
   "DSA:": {
     finalScore: "Interview App's final rating (out of 5) × 20 → out of 100.",
@@ -7811,7 +7937,11 @@ function InterviewCriteriaPanel({ criteria }) {
   const { verdict, levels } = criteria;
   return (
     <div>
-      <div style={{ ...h, marginTop: 0 }}>Final Score</div>
+      {criteria.scopeNote && (<>
+        <div style={{ ...h, marginTop: 0 }}>Which interviews</div>
+        <p style={p}>{criteria.scopeNote}</p>
+      </>)}
+      <div style={{ ...h, ...(criteria.scopeNote ? {} : { marginTop: 0 }) }}>Final Score</div>
       <p style={p}>{criteria.finalScore}</p>
 
       {verdict && (<>
@@ -7934,13 +8064,14 @@ function normUid(v) {
 function computeSlotStats(academyInterviews, slotKey, eligibility = []) {
   const byStudent = new Map();
   for (const iv of academyInterviews) {
-    if (parseAcademySlot(iv.templateName) !== slotKey) continue;
+    const ivSlot = academySlotOf(iv);
+    if (!(STATS_SLOT_MEMBERS[slotKey] || [slotKey]).includes(ivSlot)) continue;
     // A doc synced without candidateUid can't be matched to any upload; keyed by its own doc id
     // so it still counts as one student, and flagged in the not-on-list popup.
     const uid = normUid(iv.candidateUid) || `doc:${iv.id}`;
     const at = toMillis(iv.feedbackSubmittedAt) || toMillis(iv.updatedAt) || toMillis(iv.scheduledDate);
     if (!byStudent.has(uid)) byStudent.set(uid, []);
-    byStudent.get(uid).push({ iv, row: ACADEMY_ROW_BUILDERS[slotKey](iv), at });
+    byStudent.get(uid).push({ iv, row: ACADEMY_ROW_BUILDERS[ivSlot](iv), at });
   }
 
   const eligibleIds = new Set(eligibility.filter(e => e.templateSlot === slotKey && e.eligible).map(e => normUid(e.studentId)));
@@ -8358,11 +8489,11 @@ function InterviewsPage({ role, eligibility, cohorts }) {
   // Cohort comes from the student's eligibility record for this template (matched by UID, same as
   // the Overview funnel). Only shown once the template has an eligibility list at all — before
   // that every row would just read "Not on eligibility list".
-  const slotEligibility = (eligibility || []).filter(e => e.templateSlot === slotKey && e.eligible !== false);
+  const slotEligibility = (eligibility || []).filter(e => e.templateSlot === eligibilitySlotOf(slotKey) && e.eligible !== false);
   const eligByUid = new Map(slotEligibility.map(e => [normUid(e.studentId), e]));
   const showCohort = !!academyRowBuilder && slotEligibility.length > 0;
   const activeRows = academyRowBuilder
-    ? academyInterviews.filter(iv => parseAcademySlot(iv.templateName) === slotKey).map(iv => {
+    ? academyInterviews.filter(iv => academySlotOf(iv) === slotKey).map(iv => {
         const row = academyRowBuilder(iv);
         if (!showCohort) return row;
         const e = eligByUid.get(normUid(iv.candidateUid));
