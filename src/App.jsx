@@ -5915,6 +5915,7 @@ const INTERVIEW_BUCKETS = [
   { id: "FRONTEND", label: "Frontend Development", subheaders: [] },
   { id: "FRONTEND2", label: "Frontend Development 2.0", subheaders: [] },
   { id: "DSA", label: "Programming with Problem Solving (DSA)", subheaders: [] },
+  { id: "DSA2", label: "Programming with Problem Solving (DSA) 2.0", subheaders: [] },
   { id: "SWE", label: "Software Engineering Fundamentals", subheaders: [] },
   { id: "BACKEND", label: "Backend Development", subheaders: [] },
   { id: "IRPL1", label: "IRP L1", subheaders: [] },
@@ -6198,6 +6199,26 @@ const FRONTEND_DEV_2_COLUMNS = (() => {
   ];
 })();
 
+// Programming with Problem Solving (DSA) 2.0 — a SEPARATE Interview App template (not a date
+// split like Frontend 2.0), added 2026-12-09. PLACEHOLDER columns until a real submission is read
+// via the temporary Candidate ID debug hook: section columns, Verdict Band cutoffs (new ones to
+// be given) and Levels (blank for now) still to come.
+const DSA_2_COLUMNS = [
+  { key: "candidateId", label: "Candidate ID" },
+  { key: "candidateName", label: "Candidate Name" },
+  { key: "interviewDate", label: "Interview Date" },
+  { key: "interviewStartTime", label: "Interview Start time" },
+  { key: "panelistName", label: "Name of the Panelist" },
+  { key: "recordingLink", label: "Interview Recording Link" },
+  { key: "transcriptLink", label: "Transcript Link" },
+  { key: "overallRemarks", label: "Overall Remarks" },
+  { key: "finalScore", label: "Final Score ( out of 100 )" },
+  { key: "interviewIntegrityScore", label: "Interview Integrity Score" },
+  { key: "verdict", label: "Verdict Band" },
+  { key: "status", label: "Status" },
+  { key: "levels", label: "Levels" },
+];
+
 // Same color-per-section treatment as FRONTEND_DEV_GROUPS above.
 const DSA_GROUPS = {
   problem1Approach: { name: "Problem 1 Approach", header: "#4472C4", headerText: "#fff", sub: "#DCE6F1", subText: "#1f2937" },
@@ -6347,6 +6368,7 @@ const INTERVIEW_TABLE_COLUMNS = {
   "B:TR2": { columns: BUCKET_B_TR2_COLUMNS, source: "the Interview App" },
   "FRONTEND:": { columns: FRONTEND_DEV_COLUMNS, source: "the Interview App" },
   "FRONTEND2:": { columns: FRONTEND_DEV_2_COLUMNS, source: "the Interview App" },
+  "DSA2:": { columns: DSA_2_COLUMNS, source: "the Interview App" },
   "DSA:": { columns: DSA_COLUMNS, source: "the Interview App" },
   "SWE:": { columns: SWE_FUNDAMENTALS_COLUMNS, source: "the Interview App" },
   "BACKEND:": { columns: BACKEND_COLUMNS, source: "the Interview App" },
@@ -6662,7 +6684,11 @@ function InterviewDataTable({ columns, rows, source, exportLabel, canDelete, onR
                   // is more useful than the bare number.
                   const details = col.key === "interviewIntegrityScore" ? row._integrityDetails : null;
                   const descriptor = row._domainDescriptors?.[col.key];
-                  const clickable = hasValue || !!details || !!descriptor;
+                  // TEMPORARY debug aid, 2026-12-09: clicking Candidate ID dumps the raw synced
+                  // payload so DSA 2.0's templateName and rubric mapping can be confirmed. Remove
+                  // once confirmed (only rows that set _rawDomainsDebug are affected).
+                  const rawDomainsDebug = col.key === "candidateId" ? row._rawDomainsDebug : null;
+                  const clickable = hasValue || !!details || !!descriptor || !!rawDomainsDebug;
                   // Data-mismatch warning: confirmed 2026-09-14 (Hitheesha, Frontend Development)
                   // that the Interview Coordinator App can leave a doc's feedbackSubmittedAt/
                   // domains/finalVerdict populated from an earlier attempt after the doc gets
@@ -6680,6 +6706,7 @@ function InterviewDataTable({ columns, rows, source, exportLabel, canDelete, onR
                       onClick={clickable ? () => setExpanded(
                         details ? { label: "Interview Integrity Details", value: formatIntegrityDetails(details) }
                         : descriptor ? { label: `${col.label} — Descriptor`, value: descriptor }
+                        : rawDomainsDebug ? { label: "Candidate ID — DEBUG (raw synced payload)", value: JSON.stringify(rawDomainsDebug, null, 2) }
                         : { label: col.label, value }
                       ) : undefined}
                     >
@@ -6834,6 +6861,10 @@ function parseAcademySlot(templateName) {
   // loosely — any name with "IRP" followed by "Gen AI"/"GenAI". Move it into
   // DIRECT_TEMPLATE_SLOTS once the real string is known.
   if (/\bIRP\b.*\bgen\s*-?\s*ai\b/i.test(name)) return "IRPGENAI:";
+  // DSA 2.0's exact templateName isn't confirmed yet (2026-12-09) — matched loosely: "Problem
+  // Solving" or "DSA" plus a "2" / "2.0" / "v2". The v1 name is an exact DIRECT_TEMPLATE_SLOTS
+  // match above, so it never reaches here. Move into DIRECT_TEMPLATE_SLOTS once known.
+  if (/(problem\s*solving|\bdsa\b)/i.test(name) && /(\b2(\.0)?\b|\bv\s*2\b)/i.test(name)) return "DSA2:";
   const m = /^Academy Bucket ([ABC])(?:\s+TR(\d)?)?\s*$/i.exec(name);
   if (!m) return null;
   const bucket = m[1].toUpperCase();
@@ -7722,6 +7753,24 @@ const ACADEMY_ROW_BUILDERS = {
   // see fillDsaRubricColumns for what's different about this bucket's domain shape. Levels
   // (dsaLevel) uses its own DSA-specific criteria given 2026-09-15 — NOT the same rule as
   // Frontend Development's frontendDevLevel, don't assume the two stay in sync.
+  // PLACEHOLDER (2026-12-09) — common fields only until DSA 2.0's sections are mapped from a real
+  // submission. Verdict Band blank until its cutoffs are given; Levels blank for now (asked).
+  "DSA2:": (iv) => {
+    const common = academyCommonFields(iv);
+    return {
+      ...common,
+      // TEMPORARY debug field, 2026-12-09 — see rawDomainsDebug in InterviewDataTable. Remove once
+      // DSA 2.0's templateName and rubric field mapping are confirmed.
+      _rawDomainsDebug: { templateName: iv.templateName, programName: iv.programName, scheduledDate: iv.scheduledDate, status: iv.status, finalVerdict: iv.finalVerdict ?? null, domains: iv.domains || null },
+      overallRemarks: iv.domains?.overall_remarks?.domain_remarks || iv.remarks || "",
+      finalScore: scaleOutOfFiveToHundred(iv.finalVerdict),
+      interviewIntegrityScore: integrityScore(iv),
+      _integrityDetails: iv.domains?.integrity || null,
+      verdict: "",
+      status: lowHireClearedStatus(iv, ""),
+      levels: "",
+    };
+  },
   "DSA:": (iv) => {
     const finalScore = scaleOutOfFiveToHundred(iv.finalVerdict);
     const band = dsaVerdictBand(finalScore);
